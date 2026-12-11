@@ -5,7 +5,8 @@
 #        bash ~/bin/getfiles.sh scripts    (server scripts in server_scripts/MANIFEST -> ~/bin; the previous
 #                                           version of each is kept as <name>.prev-YYYYMMDD-HHMMSS)
 set -u
-BASE="https://raw.githubusercontent.com/sharpertool/inps_updates/main"
+REF=${GETFILES_REF:-main}   # GETFILES_REF=<commit sha> bypasses the GitHub raw cache lag right after a push
+BASE="https://raw.githubusercontent.com/sharpertool/inps_updates/$REF"
 TS=$(date +%s)
 if [ "${1:-}" = scripts ]; then
   DEST="$HOME/bin"; mkdir -p "$DEST"
