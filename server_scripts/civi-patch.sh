@@ -40,7 +40,7 @@ need_backup(){
 # small local DB-only snapshot used for automatic rollback (overwritten each run, ~8 MB)
 take_dbsnap(){
   mkdir -p "$SNAP"; mkcnf
-  mysqldump --defaults-file="$CNF" --single-transaction --quick --routines --triggers "$CIVIDB" | strip_definer | gzip -c > "$SNAP/civicrm.sql.gz.new"
+  civi_dump "$CNF" "$CIVIDB" | strip_definer | gzip -c > "$SNAP/civicrm.sql.gz.new"
   local rc=("${PIPESTATUS[@]}"); [ "${rc[0]}${rc[1]}${rc[2]}" = 000 ] || { rm -f "$SNAP/civicrm.sql.gz.new"; die "DB snapshot failed"; }
   [ "$(gzip -dc "$SNAP/civicrm.sql.gz.new" | tail -5 | grep -c "Dump completed")" = 1 ] || { rm -f "$SNAP/civicrm.sql.gz.new"; die "DB snapshot incomplete"; }
   mv "$SNAP/civicrm.sql.gz.new" "$SNAP/civicrm.sql.gz"; echo "$(codever)" > "$SNAP/oldver.txt"; date +%Y-%m-%dT%H:%M:%S%z > "$SNAP/taken.txt"
@@ -53,6 +53,7 @@ restore_db_from(){ # <file or "-">
   dropall "$CNF" "$CIVIDB" || die "drop failed"
   if [ "$1" = - ]; then gzip -dc | strip_definer | mysql --defaults-file="$CNF" "$CIVIDB"; else gzip -dc "$1" | strip_definer | mysql --defaults-file="$CNF" "$CIVIDB"; fi
   local rc=("${PIPESTATUS[@]}"); [ "${rc[0]}${rc[1]}${rc[2]}" = 000 ] || die "DB import failed (exit ${rc[*]}). DB may be incomplete: restore from the off-server backup with inps-restore-offsite.sh"
+  ensure_sql_function "$CNF" "$CIVIDB" "$WP"
   rmcnf
 }
 

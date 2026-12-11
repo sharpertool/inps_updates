@@ -35,10 +35,10 @@ meta)
   echo "maintenance=$(maint_state)"
   ;;
 sql-civicrm) need_cnf
-  mysqldump --defaults-file="$CNF" --single-transaction --quick --routines --triggers "$CIVIDB" | strip_definer | gzip -c
+  civi_dump "$CNF" "$CIVIDB" | strip_definer | gzip -c
   rc=("${PIPESTATUS[@]}"); [ "${rc[0]}${rc[1]}${rc[2]}" = 000 ] || { echo "civicrm dump failed (mysqldump/sed/gzip exit ${rc[*]})" >&2; exit 1; };;
 sql-wp) need_cnf
-  mysqldump --defaults-file="$CNF.wp" --single-transaction --quick --routines --triggers "$WPDB" | strip_definer | gzip -c
+  civi_dump "$CNF.wp" "$WPDB" | strip_definer | gzip -c
   rc=("${PIPESTATUS[@]}"); [ "${rc[0]}${rc[1]}${rc[2]}" = 000 ] || { echo "wp dump failed (mysqldump/sed/gzip exit ${rc[*]})" >&2; exit 1; };;
 tar-plugin)  guard; tar czf - -C "$PL" civicrm; rc=$?; [ $rc -le 1 ] || exit $rc;;   # tar exit 1 = "file changed while reading", harmless
 tar-files)   guard; [ -d "$PL/files/civicrm" ] || { echo "no files/civicrm dir" >&2; exit 1; }
@@ -66,7 +66,7 @@ restore-civicrm|restore-wp)
   gzip -dc | strip_definer | mysql --defaults-file="$C" "$D"
   rc=("${PIPESTATUS[@]}"); if [ "${rc[0]}" != 0 ] || [ "${rc[1]}" != 0 ] || [ "${rc[2]}" != 0 ]; then echo "IMPORT FAILED (gzip ${rc[0]}, sed ${rc[1]}, mysql ${rc[2]}). Database may be incomplete: re-run the restore."; exit 3; fi
   echo "== $SITE $D AFTER:"; dbstats "$C" "$D" $K | sed 's/^/   /'
-  [ "$SUB" = restore-civicrm ] && clear_tc
+  if [ "$SUB" = restore-civicrm ]; then ensure_sql_function "$CNF" "$CIVIDB" "$WP"; clear_tc; fi
   echo "RESTORE-IMPORT-OK";;
 restore-code)
   guard

@@ -47,7 +47,11 @@ ST_NOW=$("${S[@]}" "$ST meta") || die "meta failed"
 bad=0
 cmp1(){ local k=$1 want have; want=$(sed -n "s/^$k=//p" "$D/db-stats.txt" 2>/dev/null | head -1); have=$(echo "$ST_NOW" | sed -n "s/^$k=//p" | head -1)
   if [ -z "$want" ]; then echo "   (no recorded $k)"; elif [ "$want" = "$have" ]; then echo "   ok:   $k = $have"; else echo "   FAIL: $k backup=$want now=$have"; bad=1; fi; }
-if [ $CIV = 1 ]; then for k in civicrm_tables civicrm_views civicrm_triggers civicrm_routines civicrm_contacts civicrm_domain_version; do cmp1 $k; done; fi
+if [ $CIV = 1 ]; then
+  for k in civicrm_tables civicrm_views civicrm_triggers civicrm_contacts civicrm_domain_version; do cmp1 $k; done
+  FOR=$(sed -n 's/^civicrm_routines_foreign=//p' "$D/db-stats.txt" 2>/dev/null | head -1)
+  if [ "${FOR:-0}" != 0 ]; then echo "   note: backup skipped $FOR routine(s) with a foreign DEFINER; routines now = $(echo "$ST_NOW" | sed -n 's/^civicrm_routines=//p') (CiviCRM re-creates civicrm_strip_non_numeric)"; else cmp1 civicrm_routines; fi
+fi
 if [ $WP = 1 ]; then for k in wp_tables wp_triggers; do cmp1 $k; done; fi
 [ -f "$D/db-stats.txt" ] || echo "   note: backup has no db-stats.txt; compare the AFTER numbers above by eye"
 [ $bad = 0 ] && echo "RESTORE VERIFIED ($SITE)" || { echo "RESTORE MISMATCH ($SITE)"; exit 2; }

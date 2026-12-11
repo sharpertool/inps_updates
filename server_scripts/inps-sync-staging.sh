@@ -61,8 +61,8 @@ fi
 
 need_space 300000
 # dry dump test (schema only) so a broken live dump cannot leave staging empty
-n=$(mysqldump --defaults-file="$LCNF" --no-data --routines --triggers "$L_CIVIDB" | wc -c) || fail "dry dump of $L_CIVIDB failed"; [ "$n" -gt 10000 ] || fail "dry dump of $L_CIVIDB too small"
-n=$(mysqldump --defaults-file="$LCNF.wp" --no-data --routines --triggers "$L_WPDB" | wc -c) || fail "dry dump of $L_WPDB failed"; [ "$n" -gt 10000 ] || fail "dry dump of $L_WPDB too small"
+n=$(civi_dump "$LCNF" "$L_CIVIDB" --no-data | wc -c) || fail "dry dump of $L_CIVIDB failed"; [ "$n" -gt 10000 ] || fail "dry dump of $L_CIVIDB too small"
+n=$(civi_dump "$LCNF.wp" "$L_WPDB" --no-data | wc -c) || fail "dry dump of $L_WPDB failed"; [ "$n" -gt 10000 ] || fail "dry dump of $L_WPDB too small"
 
 log "1/7 keep staging-only files (small, in $KEEP)"
 for f in wp-config.php .htaccess wp-content/plugins/civicrm.settings.php wp-content/plugins/civicrm/civicrm.settings.php wp-content/mu-plugins/zz-staging-safety.php; do
@@ -84,7 +84,7 @@ syncdb(){ # <live cnf> <live db> <staging cnf> <staging db>
   local lc=$1 ld=$2 sc=$3 sd=$4 a b rc
   case "$sd" in *staging) ;; *) fail "write guard: $sd";; esac
   dropall "$sc" "$sd" || fail "could not empty staging $sd"
-  mysqldump --defaults-file="$lc" --single-transaction --quick --routines --triggers "$ld" | strip_definer | swrite "$sc" "$sd"
+  civi_dump "$lc" "$ld" | strip_definer | swrite "$sc" "$sd"
   rc=("${PIPESTATUS[@]}"); [ "${rc[0]}${rc[1]}${rc[2]}" = 000 ] || fail "import into $sd failed (exit ${rc[*]}); staging DB is incomplete, just re-run"
   a=$(q "$lc" "$ld" "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"); b=$(q "$sc" "$sd" "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()")
   echo "   $sd: $b tables (live $a)"; [ "$a" = "$b" ] || fail "table count differs for $sd"
@@ -142,6 +142,7 @@ $SWPC search-replace "http://idahonativeplants.org" "$STG_URL" --all-tables-with
 $SWPC search-replace "/domains/idahonativeplants.org/" "/domains/stagingtestupgrades.idahonativeplants.org/" --all-tables-with-prefix --precise --report-changed-only
 $SWPC option update blog_public 0
 clear_tc
+ensure_sql_function "$SCNF" "$S_CIVIDB" "$SWP" || true
 
 log "7/7 ASSERT staging cannot reach live"
 inps_set_site staging; guard                                   # inner settings: staging DBs only, no live url/path

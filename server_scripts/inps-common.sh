@@ -87,7 +87,8 @@ dbstats(){
     SELECT CONCAT('tables=',COUNT(*))   FROM information_schema.tables   WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
     SELECT CONCAT('views=',COUNT(*))    FROM information_schema.tables   WHERE table_schema=DATABASE() AND table_type='VIEW';
     SELECT CONCAT('triggers=',COUNT(*)) FROM information_schema.triggers WHERE trigger_schema=DATABASE();
-    SELECT CONCAT('routines=',COUNT(*)) FROM information_schema.routines WHERE routine_schema=DATABASE();" 2>&1 || echo "stats_error=1"
+    SELECT CONCAT('routines=',COUNT(*)) FROM information_schema.routines WHERE routine_schema=DATABASE() AND SUBSTRING_INDEX(definer,'@',1)=SUBSTRING_INDEX(CURRENT_USER(),'@',1);
+    SELECT CONCAT('routines_foreign=',COUNT(*)) FROM information_schema.routines WHERE routine_schema=DATABASE() AND SUBSTRING_INDEX(definer,'@',1)<>SUBSTRING_INDEX(CURRENT_USER(),'@',1);" 2>&1 || echo "stats_error=1"
   if [ "${3:-}" = civicrm ]; then
     mysql --defaults-file="$c" -N "$d" -e "SELECT CONCAT('domain_version=',version) FROM civicrm_domain LIMIT 1;" 2>/dev/null || echo "domain_version=NONE"
     mysql --defaults-file="$c" -N "$d" -e "SELECT CONCAT('contacts=',COUNT(*)) FROM civicrm_contact;" 2>/dev/null || echo "contacts=NONE"
@@ -115,4 +116,30 @@ offsite_fresh(){
   cv=$(sed -n 's/^code_version=//p' "$f" | head -1)
   [ "$cv" = "$(code_version)" ] || return 1
   return 0
+}
+
+# mysqldump of one DB to stdout, DEFINER NOT yet stripped (pipe through strip_definer). Routines whose DEFINER is another
+# MySQL user (e.g. live's civicrm_strip_non_numeric, re-created by the cPanel user in the Dec 10 manual restore) cannot be
+# read by the app user: mysqldump --routines would abort with exit 2 and TRUNCATE the dump. Those are skipped with a NOTE;
+# CiviCRM re-creates the function itself (System.flush triggers=1, see ensure_sql_function).
+# usage: civi_dump <option-file> <db> [extra mysqldump flags]
+civi_dump(){
+  local c=$1 d=$2; shift 2; local foreign flags="--single-transaction --quick --triggers"
+  foreign=$(mysql --defaults-file="$c" -N "$d" -e "SELECT GROUP_CONCAT(routine_name) FROM information_schema.routines WHERE routine_schema=DATABASE() AND SUBSTRING_INDEX(definer,'@',1)<>SUBSTRING_INDEX(CURRENT_USER(),'@',1)" 2>/dev/null)
+  if [ -n "$foreign" ] && [ "$foreign" != NULL ]; then
+    echo "NOTE: routine(s) [$foreign] in $d have a different DEFINER and cannot be dumped by this DB user: skipped. CiviCRM re-creates them (System.flush triggers=1)." >&2
+    flags="$flags --skip-routines"
+  else flags="$flags --routines"; fi
+  mysqldump --defaults-file="$c" $flags "$@" "$d"
+}
+
+# After a restore the civicrm_strip_non_numeric SQL function may be missing (dropall removes it; a dump taken by the app user
+# may not contain it). Ask CiviCRM to rebuild triggers+functions. usage: ensure_sql_function <option-file> <db> "<wp-cli command>"
+ensure_sql_function(){
+  local n; n=$(mysql --defaults-file="$1" -N "$2" -e "SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_name='civicrm_strip_non_numeric'" 2>/dev/null)
+  [ "$n" = 1 ] && { echo "== SQL function civicrm_strip_non_numeric present"; return 0; }
+  echo "== SQL function civicrm_strip_non_numeric missing: asking CiviCRM to rebuild triggers + functions"
+  $3 eval 'civicrm_initialize(); civicrm_api4("System","flush",["triggers"=>TRUE,"session"=>FALSE,"checkPermissions"=>FALSE]); echo "flush-done\n";' 2>&1 | tail -2
+  n=$(mysql --defaults-file="$1" -N "$2" -e "SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE() AND routine_name='civicrm_strip_non_numeric'" 2>/dev/null)
+  [ "$n" = 1 ] && echo "== function re-created" || echo "WARN: function still missing; in CiviCRM: Administer > System Settings > System Status > 'Rebuild SQL Triggers and Functions'"
 }
