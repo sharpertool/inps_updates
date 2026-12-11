@@ -22,7 +22,7 @@ esac
 [ "$FLAG" != auto ] && [ "$FLAG" != "" ] && { A=$(maint_state); [ "$A" = "$MAINT" ] || note "forced $FLAG but the site actually reports maintenance=$A"; }
 
 U=$(used_kb); G=$(awk "BEGIN{printf \"%.1f\", $U/1048576}")
-if [ "$U" -gt 4718592 ]; then bad "disk $G GB of 5 GB (over 4.5)"; else ok "disk $G GB of 5 GB"; fi
+if [ "$U" -gt 5085593 ]; then bad "disk $G GB of 5 GB (over 4.85: the account is about to hit its limit)"; elif [ "$U" -gt 4718592 ]; then ok "disk $G GB of 5 GB"; note "disk is over 4.5 GB: free space soon (old code copies in ~/inps-backups/oldcode-*, old backups, old zips in ~/inps-clone)"; else ok "disk $G GB of 5 GB"; fi
 T=$(mktemp /tmp/inps-health.XXXXXX 2>/dev/null) && { echo x > "$T" && rm -f "$T" && ok "/tmp writable"; } || bad "cannot write /tmp"
 Z=$(find $F/persist $F/templates_c -type f -size 0 \( -name "*.js" -o -name "*.css" -o -name "*.php" -o -name "*.json" \) 2>/dev/null | wc -l)
 [ "$Z" -eq 0 ] && ok "no empty CiviCRM cache/asset files" || bad "$Z empty CiviCRM cache/asset files (run cache flush)"

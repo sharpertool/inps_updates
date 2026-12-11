@@ -65,9 +65,16 @@ restore_code(){
     [ -d "$PL/civicrm" ] && mv "$PL/civicrm" "$OC/civicrm.failed-$ts"
     tar xzf "$tgz" -C "$PL" || die "code restore from $tgz failed"
   else
-    local old; old=$(sed -n 's/^path=//p' "$OC/CURRENT" 2>/dev/null | head -1); [ -d "$old/civicrm" ] || die "no old code kept at $OC (use: rollback <backup folder>, or Mac: inps-restore-offsite.sh $SITE <backup> --code)"
+    local old oldv; old=$(sed -n 's/^path=//p' "$OC/CURRENT" 2>/dev/null | head -1); oldv=$(sed -n 's/^oldver=//p' "$OC/CURRENT" 2>/dev/null | head -1)
+    if [ ! -d "$old/civicrm" ]; then
+      # idempotent: a half-finished rollback may already have put the old code back
+      if [ -n "$oldv" ] && [ "$(code_version)" = "$oldv" ]; then echo "== code is already $oldv, nothing to move"; guard; return 0; fi
+      die "no old code kept at $OC (use: rollback <backup folder>, or Mac: inps-restore-offsite.sh $SITE <backup> --code)"
+    fi
     [ -d "$PL/civicrm" ] && mv "$PL/civicrm" "$OC/civicrm.failed-$ts"
-    mv "$old" "$PL/civicrm" || die "could not move old code back"
+    mv "$old/civicrm" "$PL/civicrm" || die "could not move old code back (the failed code is at $OC/civicrm.failed-$ts)"
+    rmdir "$old" 2>/dev/null
+    echo "== old $oldv code back in place; the failed code is kept at $OC/civicrm.failed-$ts"
   fi
   guard
 }

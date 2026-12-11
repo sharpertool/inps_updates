@@ -74,10 +74,11 @@ maint_state(){
 clear_tc(){ rm -rf "$PL"/files/civicrm/templates_c/* "$ROOT"/wp-content/uploads/civicrm/templates_c/* 2>/dev/null; }
 
 used_kb(){ du -sk "$H" 2>/dev/null | cut -f1; }
-# need_space <kb>: refuse if the account would pass (quota - 250 MB margin)
+# need_space <kb>: refuse if the account would pass (quota - margin). Margin default 250 MB; SPACE_MARGIN_MB=<n> overrides.
 need_space(){
   local u; u=$(used_kb); [ -n "$u" ] || die "cannot measure disk usage"
-  [ $(( u + $1 )) -lt $(( QUOTA_KB - 256000 )) ] || die "not enough room under the 5 GB quota: used $((u/1024)) MB, need $(( $1/1024 )) MB more (+250 MB margin)"
+  local m=$(( ${SPACE_MARGIN_MB:-250} * 1024 ))
+  [ $(( u + $1 )) -lt $(( QUOTA_KB - m )) ] || die "not enough room under the 5 GB quota: used $((u/1024)) MB, need $(( $1/1024 )) MB more (+$((m/1024)) MB margin). Free space first (see: du -sh ~/inps-backups/* ~/inps-clone/*.zip)"
 }
 
 # key=value stats of a database, for before/after comparison. args: <option-file> <db> [civicrm]
