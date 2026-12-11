@@ -96,7 +96,7 @@ backup|backup-local)
 swap)
   guard; need_backup; OLD=$(codever); [[ "$OLD" =~ ^6\.[0-9]+\.[0-9]+$ ]] || die "could not read current version ($OLD)"
   [ "$OLD" = "$VER" ] && die "$SITE code is already $VER"
-  need_space 500000
+  need_space 250000
   [ -s "$ZIP" ] || { curl -fsSL -o "$ZIP" "https://download.civicrm.org/civicrm-$VER-wordpress.zip" || die "download failed"; }
   N=$H/inps-clone/new-$SITE; rm -rf "$N" && mkdir "$N" && (cd "$N" && unzip -q "$ZIP") || die "unzip failed"
   [ -f "$N/civicrm/civicrm.php" ] || die "zip layout unexpected"

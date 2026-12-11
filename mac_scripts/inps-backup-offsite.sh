@@ -63,7 +63,7 @@ for f in civicrm.sql.gz wp.sql.gz; do
   nall=$(gzip -dc "$P/$f" | LC_ALL=C grep -c 'DEFINER=')
   [ "$nall" = 0 ] || echo "   note: $nall lines contain 'DEFINER=' in total (data rows only; harmless)"
 done
-gzip -dc "$P/civicrm.sql.gz" | LC_ALL=C grep -q '^CREATE TABLE `civicrm_contact`' && okm "civicrm.sql.gz has civicrm_contact" || badm "civicrm.sql.gz has no civicrm_contact table"
+[ "$(gzip -dc "$P/civicrm.sql.gz" | LC_ALL=C grep -c '^CREATE TABLE `civicrm_contact`')" -ge 1 ] && okm "civicrm.sql.gz has civicrm_contact" || badm "civicrm.sql.gz has no civicrm_contact table"
 [ "$(stat -f %z "$P/civicrm.sql.gz")" -gt 500000 ] && okm "civicrm.sql.gz size plausible" || badm "civicrm.sql.gz suspiciously small"
 nt=$(gzip -dc "$P/civicrm.sql.gz" | LC_ALL=C grep -c '^CREATE TABLE ')
 et=$(sed -n 's/^civicrm_tables=//p' "$P/db-stats.txt"); ev=$(sed -n 's/^civicrm_views=//p' "$P/db-stats.txt")
