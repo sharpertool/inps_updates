@@ -46,7 +46,7 @@ done
 # generated JS assets: from the page HTML in normal mode, from the file system in maintenance mode (pages are not served)
 if [ "$MAINT" = 1 ]; then
   n=0
-  for f in $(find $F/persist/contribute/dyn -maxdepth 1 -type f 2>/dev/null | head -20); do
+  for f in $(find $F/persist/contribute/dyn -maxdepth 1 -type f \( -name "*.js" -o -name "*.css" -o -name "*.json" \) 2>/dev/null | head -20); do
     n=$((n+1)); b=$(basename "$f"); s=$(curl -s -o /dev/null -w "%{http_code} %{size_download}" -m 20 "https://$HOSTN/wp-content/plugins/files/civicrm/persist/contribute/dyn/$b")
     [ "${s%% *}" = 200 ] && [ "${s##* }" -gt 0 ] && ok "asset $b $s" || bad "asset $b $s"
   done

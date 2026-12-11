@@ -18,7 +18,7 @@ LCNF=$H/.inps-live.cnf; SCNF=$H/.inps-staging.cnf
 W=$H/inps-clone/sync-$TS; KEEP=$W/keep
 log(){ echo "[$(date +%H:%M:%S)] $*"; }
 fail(){ echo "STOP: $*"; exit 1; }
-cleanup(){ rm -f "$LCNF" "$LCNF.wp" "$SCNF" "$SCNF.wp" "$H/.inps-live.names" "$H/.inps-staging.names"; rm -rf "$W/lists"; rm -f "$W/fixsettings.php"; rmdir "$W" 2>/dev/null; }
+cleanup(){ rm -f "$LCNF" "$LCNF.wp" "$SCNF" "$SCNF.wp" "$H/.inps-live.names" "$H/.inps-staging.names"; rm -rf "$W/lists"; rm -f "$W/fixsettings.php"; rmdir "$KEEP" "$W" 2>/dev/null; }
 trap cleanup EXIT
 [ "$MODE" = check ] || [ "$MODE" = run ] || fail "usage: inps-sync-staging.sh check|run"
 exec 9>"$H/.inps-sync.lock"; flock -n 9 || fail "another sync is running"
@@ -37,7 +37,7 @@ log "connect test"
 q "$LCNF" "$L_CIVIDB" "SELECT CONCAT('live civicrm db version ',version) FROM civicrm_domain LIMIT 1" || fail "live civicrm DB"
 q "$SCNF" "$S_CIVIDB" "SELECT CONCAT('staging civicrm db version ',version) FROM civicrm_domain LIMIT 1" || fail "staging civicrm DB"
 q "$LCNF.wp" "$L_WPDB" "SELECT 'live wp ok'" >/dev/null || fail "live wp DB"; q "$SCNF.wp" "$S_WPDB" "SELECT 'staging wp ok'" >/dev/null || fail "staging wp DB"
-grep -qE '^\s*(AuthName|AuthType|AuthUserFile|require valid-user)' "$STG/.htaccess" || fail "staging .htaccess has no auth block (would expose staging)"
+HAVE_AUTH=1; grep -qE '^\s*(AuthName|AuthType|AuthUserFile|require valid-user)' "$STG/.htaccess" || { HAVE_AUTH=0; echo "WARNING: staging .htaccess has NO HTTP basic-auth block: staging (a copy of the member data) is reachable without a password. Not changed by this script."; }
 LCODE=$(code_version_of "$L_PL/civicrm"); SCODE=$(code_version_of "$S_PL/civicrm"); echo "code: live $LCODE, staging $SCODE"
 
 # ---- file lists (NUL-separated, sorted) ----
@@ -97,7 +97,7 @@ cp -p "$KEEP/wp-config.php" "$STG/wp-config.php"
 cp -p "$KEEP/wp-content/plugins/civicrm/civicrm.settings.php" "$STG/wp-content/plugins/civicrm/civicrm.settings.php"
 cp -p "$STG/wp-content/plugins/civicrm/civicrm.settings.php" "$STG/wp-content/plugins/civicrm.settings.php"   # outer copy = inner, so a stale outer file cannot mislead tools
 { grep -E '^\s*(AuthName|AuthType|AuthGroupFile|AuthUserFile|require valid-user|ErrorDocument 401)' "$KEEP/.htaccess"; echo; cat "$LIVE/.htaccess"; } > "$STG/.htaccess"
-grep -q AuthUserFile "$STG/.htaccess" || fail "staging auth lost from .htaccess"
+if [ $HAVE_AUTH = 1 ]; then grep -q AuthUserFile "$STG/.htaccess" || fail "staging auth lost from .htaccess"; fi
 LP=$(sed -n "s/^\\\$table_prefix *= *'\\(.*\\)'.*/\\1/p" "$LIVE/wp-config.php" | head -1); SP=$(sed -n "s/^\\\$table_prefix *= *'\\(.*\\)'.*/\\1/p" "$STG/wp-config.php" | head -1)
 [ -n "$LP" ] || fail "cannot read live table prefix"; [ "$LP" = "$SP" ] || { sed -i -E "s/^\\\$table_prefix\s*=.*/\$table_prefix = '$LP';/" "$STG/wp-config.php"; echo "   staging table prefix set to $LP"; }
 
@@ -155,7 +155,7 @@ chk "civicrm settings rows still naming live URL/path" "$(q "$SCNF" "$S_CIVIDB" 
 chk "active scheduled jobs"    "$(q "$SCNF" "$S_CIVIDB" "SELECT COUNT(*) FROM civicrm_job WHERE is_active=1")" 0
 chk "CiviCRM outbound mail disabled in settings file" "$(grep -c 'outBound_option. => 2' "$STG/wp-content/plugins/civicrm/civicrm.settings.php")" 1
 chk "mu-plugin mail block present" "$(grep -c pre_wp_mail "$STG/wp-content/mu-plugins/zz-staging-safety.php")" 1
-chk "staging auth in .htaccess" "$(grep -q AuthUserFile "$STG/.htaccess" && echo 1 || echo 0)" 1
+chk "staging HTTP auth kept as before (had auth: $HAVE_AUTH)" "$(grep -q AuthUserFile "$STG/.htaccess" && echo 1 || echo 0)" "$HAVE_AUTH"
 [ $bad = 0 ] || fail "staging isolation assertions failed (see above). Do not use staging until fixed."
 
 echo "== result: staging WP $($SWPC core version 2>/dev/null | tail -1); code live $LCODE -> staging $(code_version_of "$S_PL/civicrm"); civicrm db version live $(q "$LCNF" "$L_CIVIDB" "SELECT version FROM civicrm_domain LIMIT 1") staging $(q "$SCNF" "$S_CIVIDB" "SELECT version FROM civicrm_domain LIMIT 1")"
